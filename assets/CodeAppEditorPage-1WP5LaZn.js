@@ -1,0 +1,1 @@
+import{t as e,u as t}from"./vendor-react-DgKFx7ob.js";import{y as n}from"./index-BhiZQ9a8.js";var r=e();function i(){let{id:e}=t();return e?(0,r.jsx)(`div`,{className:`mx-auto flex h-full w-full max-w-7xl flex-col px-4 py-4 sm:px-6 sm:py-5`,children:(0,r.jsx)(n,{dappId:e})}):null}export{i as default};

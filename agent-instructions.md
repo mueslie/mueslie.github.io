@@ -222,6 +222,13 @@ Use `.stop()` on pause or route exit and handle rejection in both start and the
 frame loop. Hiding the page or closing/reloading the app stops capture; restart
 from a user action. Frames are not saved or synced by the host.
 
+When editing an existing app, treat its manifest permissions as persistent
+capabilities. Keep `permissions.device.camera: true` whenever it is already
+present, even if the requested UI change does not mention the camera. Do not
+remove or weaken any existing `permissions.host`, `permissions.network`, or
+`permissions.device` entry unless the user explicitly asks to remove that
+capability. A complete-file-map response must include the preserved manifest.
+
 ## Recommended structure
 
 ```
@@ -287,6 +294,7 @@ handles the host gives you. The recipient must have the same app installed
 - [ ] Every `$share.open` shareId is declared under `channels.shares` and `permissions.host.sharing` is set.
 - [ ] `$files`, `$contacts`, `$ui` calls have their `permissions.host` flag.
 - [ ] Live camera uses `$camera` with `permissions.device.camera: true`, starts from a user action, and stops on pause/route exit.
+- [ ] An edit preserves every existing manifest permission not explicitly requested for removal, especially `permissions.device.camera: true`.
 - [ ] No `type="module"`, no external URLs, no `<form>` submits, no `eval`.
 - [ ] Every linked file exists in the file map with the exact relative path.
 - [ ] Viewers see a read-only UI; writes are wrapped in try/catch and show the error.

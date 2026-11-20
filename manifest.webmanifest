@@ -11,7 +11,7 @@
   "orientation": "any",
   "lang": "en",
   "dir": "ltr",
-  "background_color": "#0D0E14",
+  "background_color": "#09090B",
   "theme_color": "#EA580C",
   "categories": ["productivity", "developer", "utilities"],
   "protocol_handlers": [
