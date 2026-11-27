@@ -11,8 +11,6 @@ routes:
     hidden: true
 permissions:
   host:
-    contacts: true
-    sharing: true
     files: true
 db:
   indexes:
@@ -51,31 +49,6 @@ bindings:
           type: string
         - name: ingredients
           type: json
-    - id: recipe.shared
-      label: Recipe shared
-      payload:
-        - name: recipe
-          type: json
-          required: true
-  actions:
-    - id: recipe.receive
-      label: Receive shared recipe
-      payload:
-        - name: recipe
-          type: json
-          required: true
-channels:
-  shares:
-    - id: recipe-share
-      label: Recipe
-      events:
-        - recipe.shared
-      actions:
-        - recipe.receive
-      routes:
-        - eventId: recipe.shared
-          actionId: recipe.receive
-      maxParticipants: 8
 entities:
   - id: recipes
     name: Recipes

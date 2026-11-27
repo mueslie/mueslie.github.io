@@ -15,11 +15,12 @@
  *
  * Bump CACHE_VERSION when deploy semantics change; stale caches are purged on activate.
  */
-const CACHE_VERSION = 'dapp-builder-v6';
+const CACHE_VERSION = 'dapp-builder-v8';
 // Keep in sync with SHARE_STAGING_CACHE / SHARE_STAGING_PREFIX in src/services/webShare.ts.
 const SHARE_STAGING_CACHE = 'dapp-builder-share-staging';
 const SHARE_STAGING_PREFIX = '/share-target/staged/';
 const MAX_SHARED_FILES = 20;
+const MAX_ASSETS_ENTRIES = 80;
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const ASSETS_CACHE = `${CACHE_VERSION}-assets`;
 const PRECACHE_URLS = [
@@ -52,6 +53,15 @@ self.addEventListener('activate', (event) => {
 
 function offlineResponse() {
   return new Response('Offline', { status: 503, statusText: 'Offline' });
+}
+
+async function pruneCache(cache, maxEntries) {
+  const keys = await cache.keys();
+  const excess = keys.length - maxEntries;
+  if (excess <= 0) return;
+  for (let i = 0; i < excess; i += 1) {
+    await cache.delete(keys[i]);
+  }
 }
 
 /**
@@ -102,6 +112,14 @@ self.addEventListener('fetch', (event) => {
   }
   if (request.method !== 'GET') return;
 
+  // Dynamic same-origin Worker endpoints must always hit the network fresh.
+  if (
+    url.pathname === '/ice'
+    || url.pathname === '/health'
+    || url.pathname === '/healthz'
+    || url.pathname === '/signaling'
+  ) return;
+
   // SPA navigations — network first, offline fallback to the cached shell.
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
@@ -109,13 +127,15 @@ self.addEventListener('fetch', (event) => {
         const response = await fetch(request);
         // Only a successful HTML answer may be kept for offline use — never an
         // error page a proxy served during a deploy. And only an APP route is
-        // the app shell: the static pages (/imprint.html, /privacy.html, …) are
+        // the app shell: the static pages (/privacy.html, …) are
         // kept under their own URL, otherwise opening one of them replaced the
         // cached shell and every route showed that page when offline.
         const isHtml = (response.headers.get('content-type') ?? '').includes('text/html');
         if (response.ok && isHtml) {
           const cache = await caches.open(SHELL_CACHE);
-          const isStaticPage = new URL(request.url).pathname.endsWith('.html');
+          const pathname = new URL(request.url).pathname;
+          const isStaticPage = pathname.endsWith('.html')
+            || /^\/(privacy|terms|how-it-works|code-dapps)\/?$/.test(pathname);
           cache.put(isStaticPage ? request : '/', response.clone());
         }
         return response;
@@ -128,16 +148,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Hashed Vite build output — immutable, cache forever (per version).
+  // Hashed Vite build output — immutable, cache forever (per version, bounded).
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith((async () => {
       const cached = await caches.match(request);
       if (cached) return cached;
       try {
         const response = await fetch(request);
-        if (response.ok) {
+        const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+        if (response.ok && !contentType.includes('text/html')) {
           const cache = await caches.open(ASSETS_CACHE);
           await cache.put(request, response.clone());
+          await pruneCache(cache, MAX_ASSETS_ENTRIES);
         }
         return response;
       } catch {
@@ -178,37 +200,4 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data === 'SKIP_WAITING') self.skipWaiting();
-});
-
-/* ── Web Push (docs/plans/2026-08-31-push-notifications.md) ──
- * Tickles are content-free by design; the payload is never trusted or
- * rendered. The notification text is a client-side constant, and tapping it
- * just opens the app, which pulls whatever is waiting over the normal
- * verified P2P path. */
-self.addEventListener('push', (event) => {
-  event.waitUntil(self.registration.showNotification('Dapp Builder', {
-    body: 'Something is waiting for you in Dapp Builder.',
-    icon: '/manifest-icon-192.maskable.png',
-    badge: '/favicon-196.png',
-    tag: 'dapp-builder-tickle',
-  }));
-});
-
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-  event.waitUntil((async () => {
-    const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const existing = clientList.find((client) => 'focus' in client);
-    if (existing) await existing.focus();
-    else await self.clients.openWindow('/');
-  })());
-});
-
-/* Only a window client holds the relay ownership secret, so re-registration
- * after a browser-initiated subscription rotation happens in the app. */
-self.addEventListener('pushsubscriptionchange', (event) => {
-  event.waitUntil((async () => {
-    const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    clientList.forEach((client) => client.postMessage('push-subscription-changed'));
-  })());
 });

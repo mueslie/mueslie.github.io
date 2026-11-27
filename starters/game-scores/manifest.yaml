@@ -9,59 +9,6 @@ routes:
     label: Game
     icon: dashboard
     hidden: true
-permissions:
-  host:
-    contacts: true
-    sharing: true
-bindings:
-  events:
-    - id: game.update
-      label: Game update
-      description: One score-keeper change (player, score, rename) or a full
-        game snapshot for a shared game.
-      payload:
-        - name: kind
-          type: string
-          required: true
-        - name: gameKey
-          type: string
-          required: true
-        - name: entry
-          type: json
-        - name: snapshot
-          type: json
-        - name: sentAt
-          type: string
-          required: true
-  actions:
-    - id: game.update.receive
-      label: Receive game update
-      payload:
-        - name: kind
-          type: string
-          required: true
-        - name: gameKey
-          type: string
-          required: true
-        - name: entry
-          type: json
-        - name: snapshot
-          type: json
-        - name: sentAt
-          type: string
-          required: true
-channels:
-  shares:
-    - id: game-share
-      label: Game
-      events:
-        - game.update
-      actions:
-        - game.update.receive
-      routes:
-        - eventId: game.update
-          actionId: game.update.receive
-      maxParticipants: 8
 entities:
   - id: games
     name: Games

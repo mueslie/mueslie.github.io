@@ -47,7 +47,7 @@ label{display:grid;gap:6px;font-size:.86rem;font-weight:700;color:#505062}
   <header class="hero">
     <div>
       <h1>Habit Tracker</h1>
-      <p>Track amounts, keep streaks, and compare progress with your habit buddies.</p>
+      <p>Track amounts, keep streaks, and share progress snapshots.</p>
     </div>
     <span id="today-count" class="pill">0/0 today</span>
   </header>
@@ -89,10 +89,8 @@ label{display:grid;gap:6px;font-size:.86rem;font-weight:700;color:#505062}
     <section class="card">
       <div class="row wrap" style="margin-bottom:6px">
         <strong class="grow">Your habits</strong>
-        <button type="button" class="ghost" data-sync-shares>Sync shared habits</button>
       </div>
       <div id="habits"></div>
-      <p class="muted" style="margin:12px 0 0">Sharing a habit sends its definition and your history to the people you pick; from then on every check-in travels automatically. Buddies track the same habit on their own and appear next to you in the chart. Habits you never share stay on your devices.</p>
     </section>
   </section>
 
@@ -111,12 +109,10 @@ label{display:grid;gap:6px;font-size:.86rem;font-weight:700;color:#505062}
 <script>
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const SERIES_COLORS = ['#0e7490', '#c2410c', '#7c3aed', '#15803d', '#b91c1c', '#a16207', '#0f5da8', '#9d174d'];
 
 let habits = [];
 let checkins = [];
 let route = '/';
-let shareInstance = null;
 let chartPeriod = 'week';
 let chartMetric = '';
 let armedDeleteId = null;
@@ -138,7 +134,7 @@ const fmtNum = (v) => {
 };
 
 function myCheckin(habitId, date) {
-  return checkins.find((r) => !r.member && r.habitId === habitId && r.date === date);
+  return checkins.find((r) => r.habitId === habitId && r.date === date);
 }
 
 const isWeekly = (habit) => habit.per === 'week';
@@ -153,7 +149,7 @@ function weekStartOf(date) {
 function sumMineBetween(habit, from, to) {
   let total = 0;
   for (const row of checkins) {
-    if (row.member || row.habitId !== habit.id) continue;
+    if (row.habitId !== habit.id) continue;
     const date = String(row.date || '');
     if (date >= from && date <= to) total += Number(row.value) || 0;
   }
@@ -192,7 +188,7 @@ function currentStreak(habit) {
     }
     return { count: streak, unit: 'week' };
   }
-  const mine = new Map(checkins.filter((r) => !r.member && r.habitId === habit.id).map((r) => [r.date, Number(r.value) || 0]));
+  const mine = new Map(checkins.filter((r) => r.habitId === habit.id).map((r) => [r.date, Number(r.value) || 0]));
   const hit = (date) => dayGoalMet(habit, mine.get(date) || 0);
   const d = new Date();
   d.setHours(0, 0, 0, 0);
@@ -213,7 +209,7 @@ const WEEK_STREAK_MILESTONES = [4, 8, 12, 26, 52];
 const TOTAL_MILESTONES = [50, 100, 250, 500, 1000, 2500, 5000, 10000];
 
 function habitTotal(habit) {
-  return checkins.filter((r) => !r.member && r.habitId === habit.id)
+  return checkins.filter((r) => r.habitId === habit.id)
     .reduce((sum, row) => sum + (Number(row.value) || 0), 0);
 }
 
@@ -305,10 +301,7 @@ function renderChart() {
 
   const selected = metricHabits();
   const ids = new Set(selected.map((habit) => habit.id));
-  const sharedKeys = new Set(selected.map((habit) => habit.sharedKey).filter(Boolean));
-  const rows = checkins.filter((row) => row.member
-    ? sharedKeys.has(row.sharedKey)
-    : ids.has(row.habitId));
+  const rows = checkins.filter((row) => ids.has(row.habitId));
   if (!selected.length || !rows.some((row) => Number(row.value) > 0)) {
     els('chart').innerHTML = '<div class="empty">Log a few check-ins to see progress here.</div>';
     els('chart-legend').innerHTML = '';
@@ -317,16 +310,12 @@ function renderChart() {
   }
 
   const buckets = chartBuckets();
-  const seriesMap = new Map(); // member handle ('' = me) → { name, sums }
-  seriesMap.set('', { name: myName(), sums: buckets.map(() => 0) });
+  const sums = buckets.map(() => 0);
   for (const row of rows) {
-    const member = String(row.member || '');
-    if (!seriesMap.has(member)) seriesMap.set(member, { name: String(row.memberName || 'Buddy'), sums: buckets.map(() => 0) });
     const date = String(row.date || '');
     const index = buckets.findIndex((bucket) => date >= bucket.from && date <= bucket.to);
-    if (index >= 0) seriesMap.get(member).sums[index] += Number(row.value) || 0;
+    if (index >= 0) sums[index] += Number(row.value) || 0;
   }
-  const series = [...seriesMap.values()];
 
   // Target line — only meaningful for a single habit with a set amount, and
   // only where the target's own period maps onto the bucket granularity.
@@ -342,9 +331,9 @@ function renderChart() {
 
   const W = 720, H = 220, padL = 44, padR = 8, padT = 10, padB = 26;
   const innerW = W - padL - padR, innerH = H - padT - padB;
-  const max = Math.max(target, ...series.flatMap((entry) => entry.sums), 1);
+  const max = Math.max(target, ...sums, 1);
   const groupW = innerW / buckets.length;
-  const barW = Math.max(3, Math.min(26, (groupW - 8) / series.length));
+  const barW = Math.max(6, Math.min(34, groupW - 10));
   const y = (value) => padT + innerH - (value / max) * innerH;
   let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" style="width:100%;min-width:420px;display:block">';
   [0, 0.5, 1].forEach((fraction) => {
@@ -353,15 +342,14 @@ function renderChart() {
       '<text x="' + (padL - 6) + '" y="' + (y(value) + 4) + '" text-anchor="end" font-size="11" fill="#8a8a99">' + fmtNum(value) + '</text>';
   });
   buckets.forEach((bucket, bucketIndex) => {
-    const groupX = padL + bucketIndex * groupW + (groupW - barW * series.length) / 2;
-    series.forEach((entry, seriesIndex) => {
-      const value = entry.sums[bucketIndex];
-      if (value <= 0) return;
+    const barX = padL + bucketIndex * groupW + (groupW - barW) / 2;
+    const value = sums[bucketIndex];
+    if (value > 0) {
       const barH = Math.max(2, (value / max) * innerH);
-      svg += '<rect x="' + (groupX + seriesIndex * barW) + '" y="' + (padT + innerH - barH) + '" width="' + (barW - 1.5) +
-        '" height="' + barH + '" rx="3" fill="' + SERIES_COLORS[seriesIndex % SERIES_COLORS.length] + '"><title>' +
-        esc(entry.name + ' · ' + bucket.label + ': ' + fmtNum(value)) + '</title></rect>';
-    });
+      svg += '<rect x="' + barX + '" y="' + (padT + innerH - barH) + '" width="' + barW +
+        '" height="' + barH + '" rx="3" fill="#0e7490"><title>' +
+        esc(bucket.label + ': ' + fmtNum(value)) + '</title></rect>';
+    }
     svg += '<text x="' + (padL + bucketIndex * groupW + groupW / 2) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="#8a8a99">' + esc(bucket.label) + '</text>';
   });
   if (target > 0 && target <= max) {
@@ -371,9 +359,9 @@ function renderChart() {
   els('chart').innerHTML = svg;
 
   const unit = selected.length && selected.every((habit) => habit.unit === selected[0].unit) ? String(selected[0].unit || '') : '';
-  els('chart-legend').innerHTML = series.map((entry, index) =>
-    '<span><span class="dot" style="background:' + SERIES_COLORS[index % SERIES_COLORS.length] + '"></span>' + esc(entry.name) +
-    ' <span class="amount">' + fmtNum(entry.sums.reduce((sum, value) => sum + value, 0)) + (unit ? '&nbsp;' + esc(unit) : '') + '</span></span>').join('')
+  els('chart-legend').innerHTML =
+    '<span><span class="dot" style="background:#0e7490"></span>' + esc(myName()) +
+    ' <span class="amount">' + fmtNum(sums.reduce((sum, value) => sum + value, 0)) + (unit ? '&nbsp;' + esc(unit) : '') + '</span></span>'
     + (target > 0 ? '<span><span class="dot" style="background:transparent;border-top:2px dashed #c2410c;height:0;margin-top:5px"></span>Target</span>' : '');
 
   renderHeatmap(selected.length === 1 ? selected[0] : null);
@@ -387,7 +375,7 @@ function renderHeatmap(habit) {
     box.innerHTML = '';
     return;
   }
-  const mine = new Map(checkins.filter((r) => !r.member && r.habitId === habit.id).map((r) => [r.date, Number(r.value) || 0]));
+  const mine = new Map(checkins.filter((r) => r.habitId === habit.id).map((r) => [r.date, Number(r.value) || 0]));
   const goal = isWeekly(habit) ? 0 : Number(habit.amount) || 0;
   const shade = (value) => {
     if (value <= 0) return '#ecebf3';
@@ -442,16 +430,13 @@ function render() {
     .map((habit) => {
       const milestones = reachedMilestones(habit);
       const streak = milestones.streak;
-      const buddies = [...new Set(checkins.filter((row) => row.member && habit.sharedKey && row.sharedKey === habit.sharedKey).map((row) => row.memberName || 'Buddy'))];
       const goalText = Number(habit.amount) > 0
         ? fmtNum(habit.amount) + (habit.unit ? ' ' + esc(habit.unit) : '') + ' / ' + (isWeekly(habit) ? 'week' : 'day')
         : 'done / not done';
       return '<article class="item"><span style="font-size:1.5rem">' + esc(habit.icon || '🔁') + '</span>' +
         '<div class="grow"><div class="item-title">' + esc(habit.name) + '</div>' +
         '<div class="muted">' + goalText +
-        (streak.count > 0 ? ' · <span class="streak">🔥 ' + streak.count + ' ' + streak.unit + ' streak</span>' : '') +
-        (habit.sharedKey ? ' · shared' + (buddies.length ? ' with ' + esc(buddies.join(', ')) : '') : '') +
-        (habit.sharedBy ? ' · from ' + esc(habit.sharedBy) : '') + '</div>' +
+        (streak.count > 0 ? ' · <span class="streak">🔥 ' + streak.count + ' ' + streak.unit + ' streak</span>' : '') + '</div>' +
         (milestones.badges.length ? '<div style="margin-top:6px">' + milestones.badges.map((badge) => '<span class="pill" style="margin-right:6px">' + esc(badge) + '</span>').join('') + '</div>' : '') +
         '</div>' +
         '<div class="actions"><button type="button" class="secondary" data-share-habit="' + esc(habit.id) + '">Share</button>' +
@@ -464,10 +449,6 @@ function render() {
     const value = Number((mine || {}).value) || 0;
     const myNote = String((mine || {}).note || '');
     const done = habitDoneOn(habit, day);
-    const buddyToday = checkins
-      .filter((row) => row.member && habit.sharedKey && row.sharedKey === habit.sharedKey && row.date === day && (Number(row.value) > 0 || row.note))
-      .map((row) => esc(row.memberName || 'Buddy') + ' ' + fmtNum(row.value) + (habit.unit ? '&nbsp;' + esc(habit.unit) : '') +
-        (row.note ? ' <span class="muted">„' + esc(String(row.note).slice(0, 500)) + '“</span>' : ''));
     const amount = Number(habit.amount) || 0;
     const progressText = isWeekly(habit) && amount > 0
       ? (day === now ? 'this week' : 'that week') + ' <span class="amount">' + fmtNum(weekTotal(habit, parseDay(day))) + '</span> of ' + fmtNum(amount) + (habit.unit ? '&nbsp;' + esc(habit.unit) : '') +
@@ -486,8 +467,7 @@ function render() {
     return '<article class="item"><span style="font-size:1.5rem">' + esc(habit.icon || '🔁') + '</span>' +
       '<div class="grow"><div class="item-title">' + esc(habit.name) + (done ? ' ✓' : '') + '</div>' +
       '<div class="muted">' + progressText +
-      (myNote && noteOpenId !== habit.id ? ' · „' + esc(myNote) + '“' : '') +
-      (buddyToday.length ? ' · ' + buddyToday.join(' · ') : '') + '</div>' + noteEditor + '</div>' +
+      (myNote && noteOpenId !== habit.id ? ' · „' + esc(myNote) + '“' : '') + '</div>' + noteEditor + '</div>' +
       '<div class="actions">' + controls +
       '<button type="button" class="ghost" data-note="' + esc(habit.id) + '" aria-label="Note for ' + esc(habit.name) + '">📝</button></div></article>';
   }).join('') : '<div class="empty">No habits yet — add one on the Habits tab.</div>';
@@ -502,17 +482,14 @@ async function logValue(habit, value) {
   const numeric = Math.max(0, Number(value) || 0);
   const before = reachedMilestones(habit);
   const existing = myCheckin(habit.id, day);
-  let note = '';
   if (existing) {
-    note = String(existing.note || '');
-    await $store.update('checkins', existing.id, { value: numeric, sharedKey: habit.sharedKey || '' });
+    await $store.update('checkins', existing.id, { value: numeric });
     existing.value = numeric;
   } else {
-    const row = { habitId: habit.id, sharedKey: habit.sharedKey || '', date: day, value: numeric, member: '', memberName: '' };
+    const row = { habitId: habit.id, date: day, value: numeric };
     const created = await $store.create('checkins', row);
     checkins.push({ ...row, id: (created && created.id) || habit.id + ':' + day });
   }
-  if (habit.sharedKey) await publishProgress(habit, day, numeric, note);
   const after = reachedMilestones(habit);
   if (after.streakStep > before.streakStep) {
     els('today-status').textContent = '🎉 Milestone: ' + after.streakStep + '-' + after.streak.unit + ' streak on “' + habit.name + '”!';
@@ -530,83 +507,35 @@ async function saveNote(habit, text) {
     await $store.update('checkins', existing.id, { note });
     existing.note = note;
   } else {
-    const row = { habitId: habit.id, sharedKey: habit.sharedKey || '', date: day, value: 0, member: '', memberName: '', note };
+    const row = { habitId: habit.id, date: day, value: 0, note };
     const created = await $store.create('checkins', row);
     checkins.push({ ...row, id: (created && created.id) || habit.id + ':' + day });
-  }
-  if (habit.sharedKey) {
-    await publishProgress(habit, day, Number((myCheckin(habit.id, day) || {}).value) || 0, note);
   }
   noteOpenId = null;
   render();
 }
 
-async function publishProgress(habit, date, value, note) {
-  if (!shareInstance || !habit.sharedKey) return;
-  try {
-    const trimmed = String(note || '').trim().slice(0, 500);
-    await $events.publish('habit.progress', {
-      sharedKey: habit.sharedKey, date, value: Number(value) || 0, memberName: myName(),
-      ...(trimmed ? { note: trimmed } : {}),
-    }, { instanceId: shareInstance });
-  } catch (error) {
-    els('habit-status').textContent = 'Progress saved locally; sharing failed: ' + error.message;
-  }
-}
-
 // ───── Sharing ─────
 
-async function publishUpsert(habit) {
-  if (!shareInstance || !habit.sharedKey) return;
-  const history = checkins
-    .filter((row) => !row.member && row.habitId === habit.id && (Number(row.value) > 0 || row.note))
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
-    .slice(0, 366)
-    .map((row) => [row.date, Number(row.value) || 0, String(row.note || '').slice(0, 500)]);
-  await $events.publish('habit.upsert', {
-    sharedKey: habit.sharedKey, name: habit.name, icon: habit.icon || '',
-    amount: Number(habit.amount) || 0, unit: habit.unit || '', per: isWeekly(habit) ? 'week' : 'day',
-    memberName: myName(), history,
-  }, { instanceId: shareInstance });
-}
-
 async function shareHabit(habit) {
-  const contacts = await $contacts.pick({ label: 'Share “' + habit.name + '”', min: 1, max: 8 });
-  if (!contacts.length) return;
-  const opened = await $share.open({ shareId: 'habit-share', contacts });
-  if (!opened.instanceId) return;
-  shareInstance = opened.instanceId;
-  if (!habit.sharedKey) {
-    habit.sharedKey = crypto.randomUUID();
-    await $store.update('habits', habit.id, { sharedKey: habit.sharedKey });
-    for (const row of checkins.filter((entry) => !entry.member && entry.habitId === habit.id && !entry.sharedKey)) {
-      await $store.update('checkins', row.id, { sharedKey: habit.sharedKey });
-      row.sharedKey = habit.sharedKey;
-    }
-  }
-  await publishUpsert(habit);
-  const waiting = (opened.participants || []).filter((entry) => entry.status === 'pending').length;
-  els('habit-status').textContent = waiting > 0
-    ? 'Habit queued — it arrives as soon as your invite is accepted.'
-    : 'Habit shared. Every check-in now travels to your buddies automatically.';
-  render();
-}
-
-async function upsertMemberCheckin(sharedKey, date, value, member, memberName, note) {
-  const clean = String(note || '').slice(0, 500);
-  const existing = checkins.find((row) => row.member === member && row.sharedKey === sharedKey && row.date === date);
-  if (existing) {
-    if (Number(existing.value) !== value || existing.memberName !== memberName || String(existing.note || '') !== clean) {
-      await $store.update('checkins', existing.id, { value, memberName, note: clean });
-      existing.value = value;
-      existing.memberName = memberName;
-      existing.note = clean;
-    }
-    return;
-  }
-  const row = { habitId: '', sharedKey, date, value, member, memberName, note: clean };
-  const created = await $store.create('checkins', row);
-  checkins.push({ ...row, id: (created && created.id) || member + ':' + sharedKey + ':' + date });
+  const milestones = reachedMilestones(habit);
+  const goalText = Number(habit.amount) > 0
+    ? fmtNum(habit.amount) + (habit.unit ? ' ' + habit.unit : '') + ' / ' + (isWeekly(habit) ? 'week' : 'day')
+    : 'daily check-in';
+  const lines = [
+    (habit.icon ? habit.icon + ' ' : '') + habit.name + ' (' + goalText + ')',
+    'Streak: ' + milestones.streak.count + ' ' + milestones.streak.unit + (milestones.streak.count === 1 ? '' : 's'),
+    'Total: ' + fmtNum(milestones.total) + (habit.unit ? ' ' + habit.unit : ''),
+  ];
+  if (milestones.badges.length) lines.push(milestones.badges.join(' · '));
+  const outcome = await $ui.share({ title: habit.name, text: lines.join('\n') });
+  els('habit-status').textContent = outcome.method === 'share'
+    ? 'Shared.'
+    : outcome.method === 'clipboard'
+      ? 'Copied to clipboard.'
+      : outcome.method === 'cancelled'
+        ? ''
+        : 'Sharing is unavailable on this device.';
 }
 
 // ───── Wiring ─────
@@ -614,51 +543,6 @@ async function upsertMemberCheckin(sharedKey, date, value, member, memberName, n
 Dapp.onReady(async () => {
   route = $router.current();
   $router.subscribe((next) => { route = next; armedDeleteId = null; render(); });
-
-  const shares = await $share.list();
-  const newest = shares.filter((share) => share.shareId === 'habit-share')
-    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
-  shareInstance = (newest && newest.instanceId) || null;
-
-  await $actions.handle('habit.upsert.receive', async (payload, context) => {
-    const sharedKey = String(payload.sharedKey || '');
-    if (!sharedKey) throw new Error('Shared habit is missing its key');
-    const from = context.from && typeof context.from === 'object' ? context.from : { handle: 'contact', displayName: 'Buddy' };
-    const member = String(from.handle || 'contact');
-    const memberName = String(payload.memberName || from.displayName || 'Buddy').slice(0, 60);
-    let habit = habits.find((entry) => entry.sharedKey === sharedKey);
-    if (!habit) {
-      const row = {
-        name: String(payload.name || 'Shared habit').slice(0, 80),
-        icon: String(payload.icon || '').slice(0, 4),
-        amount: Number(payload.amount) || 0,
-        unit: String(payload.unit || '').slice(0, 16),
-        per: payload.per === 'week' ? 'week' : 'day',
-        sharedKey, sharedBy: memberName, createdAt: today(),
-      };
-      const created = await $store.create('habits', row);
-      habit = { ...row, id: (created && created.id) || sharedKey };
-      habits.push(habit);
-    }
-    const history = Array.isArray(payload.history) ? payload.history.slice(0, 400) : [];
-    for (const entry of history) {
-      if (!Array.isArray(entry)) continue;
-      const date = String(entry[0] || '').slice(0, 10);
-      if (!DATE_PATTERN.test(date)) continue;
-      await upsertMemberCheckin(sharedKey, date, Math.max(0, Number(entry[1]) || 0), member, memberName, entry[2]);
-    }
-    render();
-  });
-
-  await $actions.handle('habit.progress.receive', async (payload, context) => {
-    const sharedKey = String(payload.sharedKey || '');
-    const date = String(payload.date || '');
-    if (!sharedKey || !DATE_PATTERN.test(date)) throw new Error('Malformed progress payload');
-    const from = context.from && typeof context.from === 'object' ? context.from : { handle: 'contact', displayName: 'Buddy' };
-    await upsertMemberCheckin(sharedKey, date, Math.max(0, Number(payload.value) || 0),
-      String(from.handle || 'contact'), String(payload.memberName || from.displayName || 'Buddy').slice(0, 60), payload.note);
-    render();
-  });
 
   await $store.subscribe('habits', {}, (rows) => { habits = rows; render(); });
   await $store.subscribe('checkins', {}, (rows) => { checkins = rows; render(); });
@@ -698,25 +582,9 @@ els('habits').addEventListener('click', async (event) => {
     return;
   }
   armedDeleteId = null;
-  const habit = habits.find((entry) => entry.id === habitId);
-  const doomed = checkins.filter((row) => row.habitId === habitId
-    || (habit && habit.sharedKey && row.sharedKey === habit.sharedKey));
+  const doomed = checkins.filter((row) => row.habitId === habitId);
   for (const row of doomed) await $store.delete('checkins', row.id);
   await $store.delete('habits', habitId);
-});
-
-document.querySelector('[data-sync-shares]').addEventListener('click', async () => {
-  const shared = habits.filter((habit) => habit.sharedKey && !habit.sharedBy);
-  if (!shareInstance || !shared.length) {
-    els('habit-status').textContent = 'Nothing to sync — share a habit first.';
-    return;
-  }
-  try {
-    for (const habit of shared) await publishUpsert(habit);
-    els('habit-status').textContent = 'Re-sent ' + shared.length + ' shared habit' + (shared.length === 1 ? '' : 's') + ' with their history.';
-  } catch (error) {
-    els('habit-status').textContent = 'Sync failed: ' + error.message;
-  }
 });
 
 function selectDay(key) {

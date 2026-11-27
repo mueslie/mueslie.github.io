@@ -11,76 +11,11 @@ routes:
   - path: /add
     label: Add expense
     icon: home
-permissions:
-  host:
-    contacts: true
-    sharing: true
-bindings:
-  events:
-    - id: expense.shared
-      label: Expense shared
-      payload:
-        - name: expenseId
-          type: string
-          required: true
-        - name: payerId
-          type: string
-          required: true
-        - name: payerName
-          type: string
-          required: true
-        - name: amount
-          type: number
-          required: true
-        - name: splitAmongIds
-          type: string[]
-          required: true
-        - name: note
-          type: string
-        - name: date
-          type: string
-          required: true
-  actions:
-    - id: expense.receive
-      label: Receive expense
-      payload:
-        - name: expenseId
-          type: string
-          required: true
-        - name: payerId
-          type: string
-          required: true
-        - name: payerName
-          type: string
-          required: true
-        - name: amount
-          type: number
-          required: true
-        - name: splitAmongIds
-          type: string[]
-          required: true
-        - name: note
-          type: string
-        - name: date
-          type: string
-          required: true
 roles:
   - id: settle-up
     label: Settle up
     extends: editor
     description: May record payments as received when also permitted by the framework role.
-channels:
-  shares:
-    - id: expense-settlement
-      label: Expense settlement
-      events:
-        - expense.shared
-      actions:
-        - expense.receive
-      routes:
-        - eventId: expense.shared
-          actionId: expense.receive
-      maxParticipants: 1
 entities:
   - id: members
     name: Members
@@ -91,12 +26,6 @@ entities:
         name: Name
         type: text
         required: true
-      - id: handle
-        name: Contact handle
-        type: text
-      - id: instanceId
-        name: Share instance
-        type: text
   - id: expenses
     name: Expenses
     icon: 🧾

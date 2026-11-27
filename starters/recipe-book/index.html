@@ -436,30 +436,6 @@
       }
     };
     const safeThumb = (v) => typeof v === 'string' && /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(v) && v.length <= 12000 ? v : '';
-    // One mapping from an incoming shared-recipe entry to a stored record,
-    // with the same caps everywhere.
-    function recipeRecordFrom(entry, defaultTitle) {
-      const thumb = safeThumb(entry.thumbDataUrl);
-      return {
-        title: String(entry.title || defaultTitle || '').slice(0, 200),
-        category: String(entry.category || '').slice(0, 100),
-        language: String(entry.language || '').slice(0, 8),
-        servings: Number(entry.servings) || 1,
-        servingUnit: String(entry.servingUnit || 'servings').slice(0, 40),
-        totalTime: String(entry.totalTime || '').slice(0, 40),
-        prepTime: String(entry.prepTime || '').slice(0, 40),
-        calories: Number(entry.calories) || null,
-        protein: Number(entry.protein) || null,
-        carbs: Number(entry.carbs) || null,
-        fat: Number(entry.fat) || null,
-        rating: Number(entry.rating) || null,
-        ingredientsJson: JSON.stringify(Array.isArray(entry.ingredients) ? entry.ingredients.slice(0, 80) : []),
-        instructionsJson: JSON.stringify(Array.isArray(entry.instructions) ? entry.instructions.slice(0, 60).map(String) : []),
-        sourceId: String(entry.sourceId || ''),
-        imageName: String(entry.imageName || '').slice(0, 120),
-        ...(thumb ? { thumbDataUrl: thumb } : {})
-      };
-    }
     const fmtAmount = (v) => {
       if (v == null || !isFinite(v)) return '';
       const r = v >= 100 ? Math.round(v) : v >= 10 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100;
@@ -656,7 +632,7 @@
       const per = (v) => v ? esc(fmtAmount(Number(v))) + ' ' : '';
       const canWrite = Dapp.context && Dapp.context.role !== 'viewer';
       const isFav = favorites.has(recipe.id);
-      box.innerHTML = '<div class="card">' + '<div class="row wrap" style="margin-bottom:10px"><button type="button" class="secondary" data-back>← Back</button><button type="button" class="fav' + (isFav ? ' on' : '') + '" data-fav-detail aria-label="Toggle favorite">' + (isFav ? '★' : '☆') + '</button><span class="grow"></span>' + (canWrite ? '<button type="button" class="' + (armedDeleteId === recipe.id ? 'danger' : 'ghost') + '" data-delete-recipe>' + (armedDeleteId === recipe.id ? 'Really delete?' : 'Delete') + '</button><button type="button" class="ghost" data-edit-recipe>Edit</button><button type="button" class="ghost" data-attach-photo>Add photo</button><button type="button" class="ghost" data-share>Share recipe</button><button type="button" data-plan-open>Plan this meal</button>' : '') + '</div>' + '<div id="photo-slot">' + (thumb ? '<img class="photo" alt="" src="' + thumb + '">' : '') + '</div>' + '<h2 style="margin:4px 0 8px">' + esc(recipe.title) + '</h2>' + '<div class="badges" style="margin-bottom:12px">' + (recipe.category ? '<span>' + esc(recipe.category) + '</span>' : '') + (recipe.totalTime ? '<span>⏱ ' + esc(recipe.totalTime) + '</span>' : '') + (recipe.rating ? '<span>★ ' + esc(String(recipe.rating)) + '</span>' : '') + '</div>' + '<p class="muted">Per serving: ' + per(recipe.calories) + 'kcal · ' + per(recipe.protein) + 'g protein · ' + per(recipe.carbs) + 'g carbs · ' + per(recipe.fat) + 'g fat</p>' + '<div class="serv" style="margin:12px 0"><button type="button" class="secondary" data-serv="-1">−</button><input id="serv-input" type="number" min="1" max="99" value="' + chosen + '"><button type="button" class="secondary" data-serv="1">+</button><span class="muted">' + esc(recipe.servingUnit || 'servings') + (chosen !== base ? ' (scaled from ' + base + ')' : '') + '</span></div>' + '<div id="plan-form" class="stack" hidden style="margin-bottom:12px"><div class="row wrap"><label class="grow">Plan for date<input id="plan-date" type="date"></label></div><div class="row mobile-stack"><button type="button" id="save-plan" class="grow">Send to planner &amp; shopping list</button></div><div class="notice">Delivery uses local Code App bindings — connect <b>Meal planned</b> to your planner and shopping apps once in Settings → Code App Bindings.</div></div>' + '<div class="card" style="box-shadow:none;border-style:dashed"><h3 style="margin:0 0 6px">Ingredients</h3>' + ingredients.map((i) => '<div class="ing"><span class="amount">' + esc(i.amount != null ? fmtAmount(i.amount * factor) + (i.unit ? ' ' + i.unit : '') : '') + '</span><span class="grow">' + esc(i.amount != null ? i.name : (i.raw || i.name)) + '</span></div>').join('') + '</div>' + '<div class="card" style="box-shadow:none;border-style:dashed"><h3 style="margin:0 0 6px">Preparation</h3>' + steps.map((s, index) => '<div class="step"><span class="stepno">' + (index + 1) + '</span><span class="grow">' + esc(scaleText(s, factor)) + '</span></div>').join('') + '</div>' + '<div id="detail-status" class="muted" aria-live="polite"></div><input id="photo-input" type="file" accept="image/*" class="sr-only" style="display:none">';
+      box.innerHTML = '<div class="card">' + '<div class="row wrap" style="margin-bottom:10px"><button type="button" class="secondary" data-back>← Back</button><button type="button" class="fav' + (isFav ? ' on' : '') + '" data-fav-detail aria-label="Toggle favorite">' + (isFav ? '★' : '☆') + '</button><span class="grow"></span><button type="button" class="ghost" data-share>Share recipe</button>' + (canWrite ? '<button type="button" class="' + (armedDeleteId === recipe.id ? 'danger' : 'ghost') + '" data-delete-recipe>' + (armedDeleteId === recipe.id ? 'Really delete?' : 'Delete') + '</button><button type="button" class="ghost" data-edit-recipe>Edit</button><button type="button" class="ghost" data-attach-photo>Add photo</button><button type="button" data-plan-open>Plan this meal</button>' : '') + '</div>' + '<div id="photo-slot">' + (thumb ? '<img class="photo" alt="" src="' + thumb + '">' : '') + '</div>' + '<h2 style="margin:4px 0 8px">' + esc(recipe.title) + '</h2>' + '<div class="badges" style="margin-bottom:12px">' + (recipe.category ? '<span>' + esc(recipe.category) + '</span>' : '') + (recipe.totalTime ? '<span>⏱ ' + esc(recipe.totalTime) + '</span>' : '') + (recipe.rating ? '<span>★ ' + esc(String(recipe.rating)) + '</span>' : '') + '</div>' + '<p class="muted">Per serving: ' + per(recipe.calories) + 'kcal · ' + per(recipe.protein) + 'g protein · ' + per(recipe.carbs) + 'g carbs · ' + per(recipe.fat) + 'g fat</p>' + '<div class="serv" style="margin:12px 0"><button type="button" class="secondary" data-serv="-1">−</button><input id="serv-input" type="number" min="1" max="99" value="' + chosen + '"><button type="button" class="secondary" data-serv="1">+</button><span class="muted">' + esc(recipe.servingUnit || 'servings') + (chosen !== base ? ' (scaled from ' + base + ')' : '') + '</span></div>' + '<div id="plan-form" class="stack" hidden style="margin-bottom:12px"><div class="row wrap"><label class="grow">Plan for date<input id="plan-date" type="date"></label></div><div class="row mobile-stack"><button type="button" id="save-plan" class="grow">Send to planner &amp; shopping list</button></div><div class="notice">Delivery uses local Code App bindings — connect <b>Meal planned</b> to your planner and shopping apps once in Settings → Code App Bindings.</div></div>' + '<div class="card" style="box-shadow:none;border-style:dashed"><h3 style="margin:0 0 6px">Ingredients</h3>' + ingredients.map((i) => '<div class="ing"><span class="amount">' + esc(i.amount != null ? fmtAmount(i.amount * factor) + (i.unit ? ' ' + i.unit : '') : '') + '</span><span class="grow">' + esc(i.amount != null ? i.name : (i.raw || i.name)) + '</span></div>').join('') + '</div>' + '<div class="card" style="box-shadow:none;border-style:dashed"><h3 style="margin:0 0 6px">Preparation</h3>' + steps.map((s, index) => '<div class="step"><span class="stepno">' + (index + 1) + '</span><span class="grow">' + esc(scaleText(s, factor)) + '</span></div>').join('') + '</div>' + '<div id="detail-status" class="muted" aria-live="polite"></div><input id="photo-input" type="file" accept="image/*" class="sr-only" style="display:none">';
       els('plan-date').value = new Date().toISOString().slice(0, 10);
       loadFullPhoto(recipe);
     }
@@ -710,22 +686,6 @@
       if (route === '/recipe') renderDetail();
     }
     Dapp.onReady(async () => {
-      await $actions.handle('recipe.receive', async (payload) => {
-        const incoming = payload && payload.recipe;
-        if (!incoming || typeof incoming !== 'object') throw new Error('Malformed recipe payload');
-        const title = String(incoming.title || '').slice(0, 200);
-        if (!title) throw new Error('Shared recipe has no title');
-        const sourceId = String(incoming.sourceId || '');
-        const dupes = await $db.query('recipes', {
-          limit: 1,
-          match: sourceId
-            ? [{ field: 'sourceId', op: 'eq', value: sourceId }, { field: 'title', op: 'eq', value: title }]
-            : [{ field: 'title', op: 'eq', value: title }],
-        });
-        if (dupes.rows.length > 0) return;
-        await $store.create('recipes', { ...recipeRecordFrom(incoming), title, received: true });
-        await mergeFacets([String(incoming.category || '')], [String(incoming.language || '')]);
-      });
       route = $router.current();
       $router.subscribe((next) => {
         route = next;
@@ -873,48 +833,26 @@
       }
     });
 
-    // Sharing is fire-and-forget: $share.open returns as soon as the signed invite
-    // is queued, and the recipe event waits durably in the isolated channel until
-    // the contact accepts. Re-sharing to the same contact reuses their channel.
     async function shareCurrentRecipe(recipe) {
-      const contacts = await $contacts.pick({
-        label: 'Share this recipe',
-        min: 1,
-        max: 8
+      const { chosen, factor } = factorFor(recipe);
+      const ingredients = parseJson(recipe.ingredientsJson, []).map((i) => {
+        if (i.amount != null) return '- ' + fmtAmount(i.amount * factor) + (i.unit ? ' ' + i.unit : '') + ' ' + i.name;
+        return '- ' + (i.raw || i.name || '');
       });
-      if (!contacts.length) return;
-      const opened = await $share.open({
-        shareId: 'recipe-share',
-        contacts
-      });
-      if (!opened.instanceId) return;
-      await $events.publish('recipe.shared', {
-        recipe: {
-          title: recipe.title,
-          category: recipe.category,
-          language: recipe.language,
-          imageName: recipe.imageName,
-          servings: recipe.servings,
-          servingUnit: recipe.servingUnit,
-          totalTime: recipe.totalTime,
-          prepTime: recipe.prepTime,
-          calories: recipe.calories,
-          protein: recipe.protein,
-          carbs: recipe.carbs,
-          fat: recipe.fat,
-          rating: recipe.rating,
-          sourceId: recipe.sourceId,
-          thumbDataUrl: safeThumb(recipe.thumbDataUrl),
-          ingredients: parseJson(recipe.ingredientsJson, []),
-          instructions: parseJson(recipe.instructionsJson, [])
-        }
-      }, {
-        instanceId: opened.instanceId
-      });
-      const waiting = (opened.participants || []).filter((entry) => entry.status === 'pending').length;
-      els('detail-status').textContent = waiting > 0
-        ? 'Recipe queued — it is delivered as soon as your invite is accepted. Only this recipe travels, never your whole book.'
-        : 'Recipe shared — only this recipe travels, never your whole book.';
+      const steps = parseJson(recipe.instructionsJson, []).map((s, idx) => (idx + 1) + '. ' + scaleText(s, factor));
+      const lines = [
+        chosen + ' ' + (recipe.servingUnit || 'servings') + (recipe.totalTime ? ' · ' + recipe.totalTime : ''),
+      ];
+      if (ingredients.length) lines.push('', 'Ingredients:', ...ingredients);
+      if (steps.length) lines.push('', 'Preparation:', ...steps);
+      const outcome = await $ui.share({ title: recipe.title, text: lines.join('\n') });
+      els('detail-status').textContent = outcome.method === 'share'
+        ? 'Shared.'
+        : outcome.method === 'clipboard'
+          ? 'Copied to clipboard.'
+          : outcome.method === 'cancelled'
+            ? ''
+            : 'Sharing is unavailable on this device.';
     }
     els('detail').addEventListener('change', async (event) => {
       if (event.target.id !== 'photo-input') return;

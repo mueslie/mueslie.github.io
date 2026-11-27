@@ -26,35 +26,35 @@
       "name": "Shared Expenses",
       "icon": "💸",
       "color": "#0d8f78",
-      "pitch": "Split costs while sharing only the expense slices each friend needs."
+      "pitch": "Split costs with members of the app, track balances, and share summaries."
     },
     {
       "id": "diary",
       "name": "Diary",
       "icon": "📔",
       "color": "#b14e75",
-      "pitch": "Private daily writing with compressed photos and one-entry sharing."
+      "pitch": "Private daily writing with compressed photos and one-click entry sharing."
     },
     {
       "id": "group-chat",
       "name": "Group Chat",
       "icon": "💬",
       "color": "#3478c8",
-      "pitch": "Local-first chat over isolated encrypted relationship channels."
+      "pitch": "Local-first group chat with photos synced peer-to-peer between invited members."
     },
     {
       "id": "weight-tracker",
       "name": "Weight Tracker",
       "icon": "⚖️",
       "color": "#c2410c",
-      "pitch": "A focused weigh-in log sorted by date with a latest-weight summary."
+      "pitch": "A focused weigh-in log with trend chart, goal tracking, and shareable progress."
     },
     {
       "id": "habit-tracker",
       "name": "Habit Tracker",
       "icon": "🔁",
       "color": "#0e7490",
-      "pitch": "Build routines with amounts and streaks, share habits with buddies, and compare progress on one chart."
+      "pitch": "Build routines with amounts, streaks, heatmaps, and shareable progress summaries."
     },
     {
       "id": "recipe-book",
@@ -82,7 +82,7 @@
       "name": "Game Score Keeper",
       "icon": "🎯",
       "color": "#6d28d9",
-      "pitch": "Round-by-round scores with per-game invites and a live progression chart.",
+      "pitch": "Round-by-round scores with a live progression chart and one-click score sharing.",
       "files": [
         "i18n/de.json"
       ]

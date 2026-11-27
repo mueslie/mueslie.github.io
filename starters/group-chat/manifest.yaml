@@ -7,65 +7,12 @@ routes:
     icon: home
 permissions:
   host:
-    contacts: true
-    sharing: true
     files: true
-bindings:
-  events:
-    - id: message.sent
-      label: Message sent
-      payload:
-        - name: messageId
-          type: string
-          required: true
-        - name: text
-          type: string
-          required: true
-        - name: relayAuthorId
-          type: string
-        - name: relayAuthorName
-          type: string
-        - name: photoDataUrl
-          type: string
-        - name: sentAt
-          type: string
-          required: true
-  actions:
-    - id: message.receive
-      label: Receive message
-      payload:
-        - name: messageId
-          type: string
-          required: true
-        - name: text
-          type: string
-          required: true
-        - name: relayAuthorId
-          type: string
-        - name: relayAuthorName
-          type: string
-        - name: photoDataUrl
-          type: string
-        - name: sentAt
-          type: string
-          required: true
 roles:
   - id: spectator
     label: Spectator
     extends: viewer
     description: Read-only when paired with a viewer framework role.
-channels:
-  shares:
-    - id: group-chat
-      label: Group chat
-      events:
-        - message.sent
-      actions:
-        - message.receive
-      routes:
-        - eventId: message.sent
-          actionId: message.receive
-      maxParticipants: 16
 entities:
   - id: messages
     name: Messages

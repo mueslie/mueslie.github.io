@@ -79,7 +79,7 @@ app from installing and shows the reason in the editor.
 An owner can create a reusable, 24-hour **source-share link** from Dapp
 Settings. It transfers a signed definition containing source files and display
 metadata only; it never joins the recipient to the original dapp or transfers
-records, members, credentials, P2P files, or channels. The owner device must
+records, members, credentials, or P2P files. The owner device must
 stay online while the recipient opens the link. Recipients review the definition
 before either installing an independent dapp or, if they own one already,
 replacing only that dapp's source and manifest (its data and members remain).
@@ -111,11 +111,11 @@ entities:                  # optional but recommended: documents your collection
       - id: done
         name: Done
         type: boolean
-db:                        # optional: sortable fields for $db (large collections)
+db:                        # optional (legacy): $db indexes any field lazily on demand, so db.indexes is no longer required
   indexes:
     - collection: items
       field: title
-bindings:                  # optional: typed events/actions for dapp-to-dapp wiring
+bindings:                  # optional: typed events/actions for direct local dapp-to-dapp wiring
   events:
     - id: item.checked     # lowercase, starts with a letter, dots/underscores ok
       label: Item checked
@@ -130,17 +130,6 @@ bindings:                  # optional: typed events/actions for dapp-to-dapp wir
         - name: title
           type: string
           required: true
-channels:                  # optional: share a slice with contacts (needs permissions.host.sharing)
-  shares:
-    - id: list-share
-      label: Share this list
-      events: [item.checked]
-      actions: [item.add]
-      routes:
-        - eventId: item.checked
-          actionId: item.add
-          fieldMap: { title: itemId }   # destination field ← source field; omit when names match
-      maxParticipants: 8   # 1–16
 roles:                     # optional app-level roles (≤ 16); `extends` is a ceiling, never a grant
   - id: buyer
     label: Buyer
@@ -149,8 +138,6 @@ permissions:               # optional; everything defaults to off
   host:
     codeEditor: true       # $ui.openCodeEditor
     settings: true         # $ui.openSettings
-    contacts: true         # $contacts.pick / $contacts.invite
-    sharing: true          # $share.*
     files: true            # $files.*
   network:
     connect: [https://api.example.com]   # exact https origins only, ≤ 32; server must send CORS *
@@ -190,18 +177,18 @@ you can show the user.
 | `$store.delete(col, id)` | remove | signed tombstone; peers converge |
 | `$store.subscribe(col, filter, cb)` | live list | `cb(records)` runs now and on every synced change; returns unsubscribe |
 | `$data.get/set(key, value)` | small JSON state | key ≤ 128 chars, value ≤ 256 KB, whole-value LWW; `$data.subscribe(cb)`, `$data.snapshot()` |
-| `$db.query(col, {index, range, direction, limit, cursor, match})` | sorted, paged reads | needs `db.indexes` in the manifest; `range: {eq|gt|gte|lt|lte}`, `match: [{field, op: eq|contains|gte|lte, value}]`; returns `{rows, cursor}` |
+| `$db.query(col, {index, range, direction, limit, cursor, match})` | sorted, paged reads | `index` works lazily on any field (`db.indexes` is no longer required); `range: {eq|gt|gte|lt|lte}`, `match: [{field, op: eq|contains|gte|lte, value}]`; returns `{rows, cursor}` |
 | `$db.get(col, id)`, `$db.count(col, opts?)`, `$db.subscribe(col, cb)` | | subscribe is an invalidation signal: re-run your query |
 | `$router.current()` / `.navigate(path)` / `.subscribe(cb)` | routes | only declared routes; `.query(name)`, `.search()` for the host query string |
 | `$router.chrome()` / `.setChrome('fullscreen'|'standard')` | hide/show the framework sidebar | never resets your JS state |
 | `$events.publish(id, payload)` | emit a declared event | payload validated against the manifest schema |
 | `$actions.handle(id, async (payload, {deliveryId}) => {})` | receive a declared action | payload arrives validated; needs editor/owner to write |
 | `$roles.current()` (sync), `.list()` (sync), `.assignments()`, `.assign(publicKey, roleId)` | app roles | assign is owner-only |
-| `$contacts.pick({ min?, max?, label? })`, `$contacts.invite()` | host contact picker | resolves to an **array** of opaque handles `{ handle, displayName, verified }` (empty when cancelled) |
-| `$share.open({ shareId, contacts })`, `.list()`, `.participants(instanceId)`, `.close(instanceId)`, `.leave(instanceId)` | contact-scoped channels | host shows a consent dialog; `instanceId: null` means declined |
-| `$files.list()`, `.get(id)`, `.objectUrl(id)`, `.add({name, mime, data})`, `.delete(id)` | P2P file store | `get` can take up to 2 min over the wire |
+| `$files.list()`, `.get(id)`, `.objectUrl(id)`, `.add({name, mime, data})`, `.delete(id)` | P2P file store | needs `permissions.host.files`; `get` can take up to 2 min over the wire |
 | `$camera.start({facingMode: 'environment'})`, `.frame()`, `.stop()` | live camera preview / detection | needs `permissions.device.camera`; start returns `{width,height}`; frame returns `{bytes: ArrayBuffer,mime,width,height}` (JPEG, ≤1280 px, ≤15 fps) |
-| `$ui.openCodeEditor({file})`, `$ui.openSettings({section})` | host modals | resolve when the modal closes; `{opened:false}` is a soft decline |
+| `$ui.openCodeEditor({file})`, `$ui.openSettings({section})` | host modals | need `permissions.host.codeEditor` / `settings`; resolve when the modal closes; `{opened:false}` is a soft decline |
+| `$ui.openLink(url)` | open external URL | asks host confirmation, opens in a new tab (`noopener`), returns `{opened}` |
+| `$ui.share({title?, text})` | one-off text share | uses OS share sheet (`navigator.share`) with clipboard fallback; returns `{shared, method: 'share'|'clipboard'|'cancelled'|'unavailable'}` |
 | `$t(key, params?)`, `$i18n.language()` / `.available()` / `.subscribe(cb)` | translations | dictionaries in `i18n/<lang>.json`; keys are your English strings |
 
 `$store` collection names are free-form; declaring them under `entities` is
@@ -267,32 +254,30 @@ Views are sections with `data-view="/path"`; the route subscriber sets
 containers rather than re-binding handlers after each render. Escape user
 text before inserting it as HTML (`textContent`, or a tiny `esc()` helper).
 
-## Sharing a slice with a contact (channels)
+## One-off sharing (`$ui.share`)
 
-Use this when a person outside the dapp should get *part* of the data (one
-diary entry, one expense split) without joining the whole dapp. Declare the
-events/actions, a `channels.shares` entry that lists them, and
-`permissions.host.sharing: true`. Then:
+For ongoing multi-user collaboration, people join the dapp through **Share &
+invite** and sync the `$store` directly. When an app wants to send a one-off
+snapshot (a recipe, a diary entry, a score summary, an expense split) to
+another app or messaging client, call `$ui.share({ title, text })` from a user
+action — no manifest permission is needed:
 
 ```js
-const contacts = await $contacts.pick({ min: 1 });               // needs permissions.host.contacts
-if (!contacts.length) return;
-const opened = await $share.open({ shareId: 'list-share', contacts });
-if (opened.instanceId) await $events.publish('item.checked', { itemId });
-$actions.handle('item.add', async (payload, { deliveryId }) => { /* apply, dedupe by deliveryId */ });
+const result = await $ui.share({ title: 'Recipe', text: formattedText });
+if (result.method === 'clipboard') showStatus('Copied to clipboard');
 ```
 
-Never put a member's public key or device id inside a payload; use the
-handles the host gives you. The recipient must have the same app installed
-(the share offer can carry the app definition when the sender is the owner).
+`text` must be non-empty (≤ 100,000 chars); optional `title` is ≤ 200 chars.
+The host tries the native OS share sheet first (`method: 'share'` or
+`'cancelled'`), falls back to copying to the clipboard (`method: 'clipboard'`),
+and otherwise returns `{ shared: false, method: 'unavailable' }`.
 
 ## Checklist before you hand the files over
 
 - [ ] `manifest.yaml` has `routes` with at least `/`, and every key used is in the list above.
 - [ ] Every `$router.navigate` target and every `data-route` is a declared path.
 - [ ] Every `$events.publish` / `$actions.handle` id is declared under `bindings`.
-- [ ] Every `$share.open` shareId is declared under `channels.shares` and `permissions.host.sharing` is set.
-- [ ] `$files`, `$contacts`, `$ui` calls have their `permissions.host` flag.
+- [ ] `$files`, `$ui.openCodeEditor`, and `$ui.openSettings` calls have their `permissions.host` flag.
 - [ ] Live camera uses `$camera` with `permissions.device.camera: true`, starts from a user action, and stops on pause/route exit.
 - [ ] An edit preserves every existing manifest permission not explicitly requested for removal, especially `permissions.device.camera: true`.
 - [ ] No `type="module"`, no external URLs, no `<form>` submits, no `eval`.
